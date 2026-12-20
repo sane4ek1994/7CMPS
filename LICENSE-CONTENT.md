@@ -42,6 +42,7 @@ CC BY-SA 4.0.
 
 - `topics/interview/devops-interview-20-questions.md` и файлы в
   `topics/interview/assets/devops-interview-20/` — © «Просто DevOps».
+- `topics/kubernetes/assets/pod-architecture.png` — исходный снимок учебного слайда, опубликованный с разрешения; исключение распространяется только на PNG.
 
 Код сайта (всё остальное в репозитории) распространяется по лицензии MIT,
 см. файл [LICENSE](LICENSE).
