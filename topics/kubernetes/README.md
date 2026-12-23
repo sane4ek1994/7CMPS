@@ -1,6 +1,6 @@
 ---
 title: Kubernetes
-icon: nodes
+icon: kubernetes
 description: Поды, деплойменты, сервисы, конфигурация и масштабирование в кластере.
 ---
 
