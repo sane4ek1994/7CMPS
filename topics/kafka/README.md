@@ -1,6 +1,6 @@
 ---
 title: Apache Kafka
-icon: nodes
+icon: kafka
 description: Потоки событий, партиции, группы потребителей и диагностика отставания.
 ---
 
