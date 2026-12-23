@@ -1,6 +1,6 @@
 ---
 title: Ansible
-icon: folder
+icon: ansible
 description: Автоматизация настройки серверов, inventory, playbook, роли и секреты.
 ---
 
