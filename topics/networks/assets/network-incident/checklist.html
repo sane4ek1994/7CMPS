@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Большая авария — журнал и чек-лист</title>
+<style>
+:root{color-scheme:light dark;--bg:#edf1f5;--paper:#fff;--ink:#172333;--muted:#526272;--border:#a2afbf;--accent:#124b7e;--done:#dff3e6;--doneink:#13452b}
+@media(prefers-color-scheme:dark){:root{--bg:#111923;--paper:#202c3a;--ink:#f1f5fa;--muted:#b8c5d1;--border:#607087;--accent:#9ad1ff;--done:#183b2c;--doneink:#d7f8e5}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,sans-serif}main{max-width:900px;margin:0 auto;padding:24px}header{border-bottom:3px solid var(--accent);padding-bottom:18px}h1{font-size:clamp(1.7rem,4vw,2.4rem);line-height:1.15;margin:8px 0}h2{font-size:1.3rem;margin:0 0 10px}p{margin:8px 0}small,.muted{color:var(--muted)}section{margin-top:20px;background:var(--paper);border:1px solid var(--border);border-radius:8px;padding:20px}a{color:var(--accent)}.stat{font-weight:700;color:var(--accent);margin-bottom:12px}.check{display:flex;align-items:flex-start;gap:12px;padding:10px;border-bottom:1px solid var(--border)}input[type=checkbox]{width:20px;height:20px;flex-shrink:0;accent-color:var(--accent);margin-top:3px}.checked{background:var(--done);color:var(--doneink);border-radius:6px}.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.card{border:1px solid var(--border);border-radius:6px;padding:12px}.card header{display:flex;align-items:center;justify-content:space-between;gap:8px;border:0;padding:0 0 8px}h3{margin:0;font-size:1rem}.done-label{font-size:.875rem;display:flex;gap:7px;align-items:center}label.entry{display:block;font-size:.875rem;color:var(--muted);margin:7px 0}textarea{width:100%;min-height:64px;resize:vertical;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--border);border-radius:5px;padding:8px}button{background:var(--paper);color:var(--ink);border:1px solid var(--border);font:inherit;font-weight:600;border-radius:6px;padding:8px 14px;cursor:pointer}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--accent);outline-offset:2px}.notice{font-size:.9rem}.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}@media(max-width:620px){main{padding:14px}.cards{grid-template-columns:1fr}section{padding:14px}}
+</style>
+</head>
+<body>
+<main>
+<header><small>7CMPS · Сети · Учебный практикум</small><h1>Большая авария</h1><p>Пять критериев приёмки и восемь записей расследования. Работайте по одному симптому и проверяйте каждое исправление.</p><p><a href="/topics/networks/network-incident-practicum/">Вернуться к материалу и командам</a></p><p class="notice muted">Здесь нет подключения к стенду и автоматической проверки. Записи хранятся только в этом браузере; не сохраняйте секреты или данные реальных систем.</p></header>
+<section aria-labelledby="acceptance"><h2 id="acceptance">Приёмка</h2><p class="stat" id="check-progress" aria-live="polite">Выполнено: 0 из 5</p><div id="checks"></div></section>
+<section aria-labelledby="journal"><h2 id="journal">Журнал находок</h2><p class="stat" id="find-progress" aria-live="polite">Проверено исправлений: 0 из 8</p><div class="cards" id="finds"></div><div class="actions"><button type="button" id="reset">Очистить записи</button><button type="button" id="download">Скачать журнал (.txt)</button><span class="muted" id="storage-status" aria-live="polite"></span></div></section>
+</main>
+<script>
+(function(){
+"use strict";
+const key="7cmps-network-incident-v1";
+const criteria=["Клиент A: десять успешных HTTP-ответов подряд","Клиент B: десять успешных HTTP-ответов подряд","Оба клиента укладываются в согласованный бюджет времени","Большой отчёт скачан целиком и соответствует эталону","Все находки подтверждены повторной проверкой"];
+const fields=[["symptom","Симптом и наблюдение"],["cause","Причина и слой"],["fix","Исправление и проверка"]];
+const blank=()=>({checks:Array(5).fill(false),finds:Array.from({length:8},()=>({done:false,symptom:"",cause:"",fix:""}))});
+let data=blank();
+try{const saved=JSON.parse(localStorage.getItem(key)||"null");if(saved&&Array.isArray(saved.checks)&&Array.isArray(saved.finds)){data.checks=data.checks.map((_,i)=>saved.checks[i]===true);data.finds=data.finds.map((_,i)=>{const f=saved.finds[i]||{};return {done:f.done===true,symptom:typeof f.symptom==="string"?f.symptom:"",cause:typeof f.cause==="string"?f.cause:"",fix:typeof f.fix==="string"?f.fix:""}})}}catch(e){}
+const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n};
+const save=()=>{try{localStorage.setItem(key,JSON.stringify(data));document.getElementById("storage-status").textContent="Записи сохранены в браузере."}catch(e){document.getElementById("storage-status").textContent="Хранилище недоступно; скачайте журнал перед закрытием."}};
+const stats=()=>{document.getElementById("check-progress").textContent="Выполнено: "+data.checks.filter(Boolean).length+" из 5";document.getElementById("find-progress").textContent="Проверено исправлений: "+data.finds.filter(f=>f.done).length+" из 8"};
+function render(){
+const checks=document.getElementById("checks"),finds=document.getElementById("finds");checks.replaceChildren();finds.replaceChildren();
+criteria.forEach((v,i)=>{const label=el("label","check"),c=el("input");c.type="checkbox";c.checked=data.checks[i];label.classList.toggle("checked",c.checked);label.append(c,el("span","",(i+1)+". "+v));checks.append(label);c.addEventListener("change",()=>{data.checks[i]=c.checked;label.classList.toggle("checked",c.checked);save();stats()})});
+data.finds.forEach((f,i)=>{const card=el("div","card"),head=el("header"),h=el("h3","","Находка "+(i+1)),label=el("label","done-label"),c=el("input");c.type="checkbox";c.checked=f.done;c.setAttribute("aria-label","Исправление "+(i+1)+" проверено");label.append(c,el("span","","Проверено"));head.append(h,label);card.append(head);card.classList.toggle("checked",c.checked);c.addEventListener("change",()=>{f.done=c.checked;card.classList.toggle("checked",c.checked);save();stats()});fields.forEach(([k,name])=>{const label=el("label","entry",name),area=el("textarea");area.value=f[k];area.setAttribute("aria-label","Находка "+(i+1)+": "+name);label.append(area);card.append(label);area.addEventListener("input",()=>{f[k]=area.value;save()})});finds.append(card)});stats();}
+document.getElementById("reset").addEventListener("click",()=>{if(confirm("Очистить все пять отметок и восемь записей этого чек-листа?")){data=blank();save();render()}});
+document.getElementById("download").addEventListener("click",()=>{const lines=["7CMPS — журнал расследования","", "Приёмка:"];criteria.forEach((v,i)=>lines.push((data.checks[i]?"[x] ":"[ ] ")+v));data.finds.forEach((f,i)=>lines.push("","Находка "+(i+1)+" "+(f.done?"[x]":"[ ]"),...fields.map(([k,n])=>n+": "+f[k])));const url=URL.createObjectURL(new Blob([lines.join("\n")],{type:"text/plain;charset=utf-8"}));const a=el("a");a.href=url;a.download="7cmps-network-incident.txt";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});
+render();
+})();
+</script>
+</body>
+</html>
