@@ -342,6 +342,69 @@ ssh_args = -o ControlMaster=auto -o ControlPersist=60s
 
 Оставляйте проверку SSH host keys включённой; заранее настройте доверенные ключи хостов. Используйте `become` только там, где нужны права.
 
+### Исключения из идемпотентности: shell, Bash и script
+
+**Частый вопрос на собеседовании:** почему повторный запуск playbook показывает `changed`, даже если состояние сервера уже нужное?
+
+Модули управления состоянием (`apt` с `state: present`, `template`, `lineinfile`) проверяют текущее состояние и меняют его только при необходимости. А `ansible.builtin.shell`, `ansible.builtin.command` и `ansible.builtin.script` выполняют произвольную команду или скрипт. Ansible не знает, что именно они изменили, поэтому при обычном успешном выполнении без дополнительных условий задача по умолчанию сообщает `changed: true`, даже если команда ничего не поменяла.
+
+- `shell` выполняет команду через `/bin/sh` по умолчанию; для синтаксиса Bash указывают `executable: /bin/bash` (Bash должен быть установлен на целевом хосте).
+- `command` запускает программу без оболочки: можно явно вызвать `/bin/bash /opt/app/init.sh`, но сам факт запуска через Bash не обеспечивает идемпотентность.
+- `script` передаёт локальный скрипт на целевой хост и запускает его там.
+
+**Пример неидемпотентной задачи:**
+
+```yaml
+- name: Добавить настройку через Bash
+  ansible.builtin.shell: printf '%s\n' 'enabled=true' >> /tmp/ansible-demo.conf
+  args:
+    executable: /bin/bash
+```
+
+Каждый запуск дописывает ещё одну строку и возвращает `changed`. Если заменить `>>` на `>`, содержимое может оставаться одинаковым, но без проверки задача всё равно будет сообщать `changed`. Идемпотентность самой операции и отчёт Ansible о её изменениях — разные вещи.
+
+**Как исправить:**
+
+1. Использовать специализированный модуль вместо команды (альтернатива предыдущему примеру на чистом тестовом файле):
+
+   ```yaml
+   - name: Обеспечить наличие настройки
+     ansible.builtin.lineinfile:
+       path: /tmp/ansible-demo.conf
+       line: enabled=true
+       create: true
+       mode: "0644"
+   ```
+
+   При первом запуске нужная строка появляется (`changed`), при повторном без других изменений результат `ok`.
+
+2. Если без скрипта не обойтись, проверять предусловие через `creates`, `removes` либо `stat` + `when`:
+
+   ```yaml
+   - name: Выполнить инициализацию один раз
+     ansible.builtin.command: /bin/bash /opt/app/init.sh
+     args:
+       creates: /opt/app/.initialized
+   ```
+
+   Скрипт должен создавать файл-маркер только после успешной инициализации; при наличии файла Ansible не запускает команду снова. `removes`, напротив, разрешает выполнение только пока указанный путь существует. Такие проверки подходят лишь тогда, когда наличие файла действительно отражает нужное состояние.
+
+3. Управлять отчётом с помощью `changed_when`. Для настоящей операции чтения допустимо:
+
+   ```yaml
+   - name: Узнать версию ядра
+     ansible.builtin.command: uname -r
+     changed_when: false
+   ```
+
+   Для изменяющего скрипта можно регистрировать результат (`register`) и вычислять `changed_when` по достоверному признаку реального изменения, например по специально предусмотренной строке `CHANGED` в выводе скрипта. Это влияет и на запуск handlers через `notify`. Не ставьте `changed_when: false` только ради зелёного отчёта: команда продолжит выполняться и может менять данные при каждом запуске.
+
+**Другие исключения:** `service` с `state: restarted` или `reloaded` выполняет действие при каждом запуске; для поддержания запущенного сервиса используйте `state: started`, а перезапуск или reload привязывайте к реальному изменению конфигурации через handler. Для произвольных команд `--check` поддерживается лишь частично; проверка `creates`/`removes` не заменяет тест повторного запуска.
+
+> **Ответ на собеседовании:** Ansible стремится к идемпотентности, но не гарантирует её для произвольных shell/Bash-скриптов. При выполнении `shell`, `command` или `script` задача по умолчанию отмечается как `changed`. Чтобы добиться идемпотентности, я предпочитаю декларативные модули, а для скриптов проверяю состояние до изменения и корректно определяю `changed_when`. Проверяю повторным прогоном и фактическим состоянием системы, а не только счётчиком `changed=0`.
+
+Подробнее: [shell](https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/shell_module.html), [command](https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/command_module.html), [script](https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/script_module.html), [changed_when](https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_error_handling.html#defining-changed).
+
 ## Документация
 
 - [Inventory](https://docs.ansible.com/projects/ansible/latest/inventory_guide/intro_inventory.html)
